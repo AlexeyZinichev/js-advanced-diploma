@@ -103,6 +103,7 @@ export default class GameController {
   this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
 
 }
+
   bindToColumns(team, columns) {
     const all = [];
     for (let row = 0; row < BOARD_SIZE; row++) {
@@ -204,17 +205,17 @@ export default class GameController {
   this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
 
   if (pc.character.health <= 0) {
-  console.log('Враг убит! Было очков:', this.gameState.score);
-  this.gameState.score += 10;
-  this.gamePlay.updateHeader();
-  console.log('Стало очков:', this.gameState.score);
+  console.log('Здоровье врага:', pc.character.health, 'Урон:', damage);
+  console.log('Счёт ДО начисления:', this.gameState.score);
   
-  // Удали эту строку временно и посмотри в консоль:
-  // this.gamePlay.updateHeader(); 
-    
-    this.computerPositioned = this.computerPositioned.filter((p) => p !== pc);
-    this.computerTeam.characters = this.computerTeam.characters.filter((c) => c !== pc.character);
-  }
+  this.computerPositioned = this.computerPositioned.filter(p => p !== pc);
+  this.computerTeam.characters = this.computerTeam.characters.filter(c => c !== pc.character);
+  
+  this.gameState.score += 10;
+  console.log('Счёт ПОСЛЕ начисления:', this.gameState.score); // ← добавь это
+  
+  this.gamePlay.updateHeader(this.gameState);
+}
 
   this.clearSelection();
   await this.endTurn();

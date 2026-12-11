@@ -83,34 +83,21 @@ export default class GamePlay {
   /**
  * Обновляет значения уровня и счёта в шапке игры
  */
-updateHeader() {
+updateHeader(gameState) { 
   console.log('updateHeader вызван');
-  
-  // this.container — это свойство самого GamePlay, установленное через bindToDOM
-  if (!this.container) {
-    console.log('Контейнер не привязан!');
-    return;
-  }
+  if (!this.container) return;
 
   const header = this.container.querySelector('.game-header');
-  console.log('Найдена шапка:', header);
-  
-  if (!header) {
-    console.log('Элемент .game-header не найден в контейнере');
-    return;
-  }
+  if (!header) return;
 
   const levelSpan = header.querySelector('span:nth-child(1) strong');
   const scoreSpan = header.querySelector('span:nth-child(2) strong');
   const maxScoreSpan = header.querySelector('span:nth-child(3) strong');
 
-  console.log('Элементы спанов:', levelSpan, scoreSpan, maxScoreSpan);
-
-  if (levelSpan) levelSpan.textContent = this.gameState.currentLevel || 1;
-  if (scoreSpan) scoreSpan.textContent = this.gameState.score || 0;
-  if (maxScoreSpan) maxScoreSpan.textContent = this.gameState.maxScore || 0;
+  if (levelSpan) levelSpan.textContent = gameState.currentLevel || 1;
+  if (scoreSpan) scoreSpan.textContent = gameState.score || 0; // используем аргумент!
+  if (maxScoreSpan) maxScoreSpan.textContent = gameState.maxScore || 0;
 }
-
   /**
    * Draws positions (with chars) on boardEl
    *
