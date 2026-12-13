@@ -130,40 +130,67 @@ export default class GameController {
   return new PositionedCharacter(char, plain.position);
 }
 
-  onCellEnter(index) {
-    if (this.gameOver) return;
+onCellEnter(index) {
+  if (this.gameOver) return;
 
-    const pc = this.findAt(index);
-    if (pc) this.gamePlay.showCellTooltip(characterInfo(pc.character), index);
+  const pc = this.findAt(index);
+  if (pc) this.gamePlay.showCellTooltip(characterInfo(pc.character), index);
 
-    const selected = this.gameState.selectedCell;
-    if (selected === null) { this.gamePlay.setCursor('auto'); return; }
+  const selected = this.gameState.selectedCell;
+  
+  // Чистим подсветку сразу
+  this.gamePlay.clearHighlight();
 
-    const selectedChar = this.findAt(selected).character;
-    const isPlayerHere = pc && this.isPlayerType(pc.character.type);
-    const moveCells = cellsInRange(selected, getMoveRange(selectedChar.type), BOARD_SIZE);
-    const attackCells = cellsInRange(selected, getAttackRange(selectedChar.type), BOARD_SIZE);
-
-    if (isPlayerHere) {
-      this.gamePlay.setCursor('pointer');
-    } else if (!pc && moveCells.includes(index)) {
-      this.gamePlay.setCursor('pointer');
-      this.gamePlay.selectCell(index);
-    } else if (pc && !this.isPlayerType(pc.character.type) && attackCells.includes(index)) {
-      this.gamePlay.setCursor('crosshair');
-      this.gamePlay.selectCell(index);
-    } else {
-      this.gamePlay.setCursor('notallowed');
-    }
+  if (selected === null) {
+    this.gamePlay.setCursor('auto');
+    return;
   }
+
+  const selectedCharObj = this.findAt(selected);
+  if (!selectedCharObj) return;
+  const selectedChar = selectedCharObj.character;
+
+  const moveRange = getMoveRange(selectedChar.type);
+  const attackRange = getAttackRange(selectedChar.type);
+  
+  const moveCells = cellsInRange(selected, moveRange, BOARD_SIZE);
+  const attackCells = cellsInRange(selected, attackRange, BOARD_SIZE);
+
+  // Безопасная проверка типа
+  let isPlayerHere = false;
+  if (pc && pc.character) {
+    isPlayerHere = PLAYER_TYPES.includes(pc.character.type);
+  }
+
+  // Подсвечиваем ТОЛЬКО если курсор на пустой клетке или своём персонаже
+  if (!pc || isPlayerHere) {
+    this.gamePlay.highlightCells(moveCells, 'move-range');
+  }
+  if (pc && !isPlayerHere) {
+    this.gamePlay.highlightCells(attackCells, 'attack-range');
+  }
+
+  // Логика курсора
+  if (isPlayerHere) {
+    this.gamePlay.setCursor('pointer');
+  } else if (!pc && moveCells.includes(index)) {
+    this.gamePlay.setCursor('pointer');
+  } else if (pc && !isPlayerHere && attackCells.includes(index)) {
+    this.gamePlay.setCursor('crosshair');
+  } else {
+    this.gamePlay.setCursor('notallowed');
+  }
+}
 
   onCellLeave(index) {
     this.gamePlay.hideCellTooltip(index);
+    this.gamePlay.clearHighlight();
     this.gamePlay.deselectCell(index);
   }
 
   async onCellClick(index) {
     if (this.gameOver) return;
+
     const pc = this.findAt(index);
     const isPlayer = pc && this.isPlayerType(pc.character.type);
     const selected = this.gameState.selectedCell;
@@ -197,6 +224,12 @@ export default class GameController {
     GamePlay.showError('Недопустимая атака');
     return;
   }
+
+  if (!pc || !pc.character) {
+  console.warn('Попытка атаковать несуществующего врага');
+  this.clearSelection(); return;
+ }
+
   const damage = Math.max(selChar.attack - pc.character.defence, selChar.attack * 0.1);
   pc.character.health -= damage;
 

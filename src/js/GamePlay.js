@@ -127,6 +127,28 @@ updateHeader(gameState) {
   }
 
   /**
+ * Подсвечивает клетки заданным цветом
+ * @param {number[]} indexes - массив индексов клеток
+ * @param {string} color - 'move-range' | 'attack-range'
+ */
+highlightCells(indexes, color) {
+  // Сначала сбросим старую подсветку
+  this.cells.forEach(cell => cell.classList.remove('move-range', 'attack-range'));
+  
+  indexes.forEach(i => {
+    if (this.cells[i]) {
+      this.cells[i].classList.add(color);
+    }
+  });
+}
+
+clearHighlight() {
+  this.cells.forEach(cell => 
+    cell.classList.remove('move-range', 'attack-range')
+  );
+}
+
+  /**
    * Add listener to mouse enter for cell
    *
    * @param callback

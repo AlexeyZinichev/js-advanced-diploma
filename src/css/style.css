@@ -244,3 +244,13 @@ body {
 .game-header strong {
   color: #007bff;
 }
+
+.cell.move-range {
+  background-color: rgba(0, 255, 0, 0.3) !important;
+  border: 1px solid green;
+}
+
+.cell.attack-range {
+  background-color: rgba(255, 0, 0, 0.3) !important;
+  border: 1px solid red;
+}
