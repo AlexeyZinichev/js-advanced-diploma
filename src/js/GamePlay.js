@@ -84,7 +84,6 @@ export default class GamePlay {
  * Обновляет значения уровня и счёта в шапке игры
  */
 updateHeader(gameState) { 
-  console.log('updateHeader вызван');
   if (!this.container) return;
 
   const header = this.container.querySelector('.game-header');

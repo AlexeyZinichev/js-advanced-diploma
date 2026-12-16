@@ -1,5 +1,7 @@
 import { characterGenerator, generateTeam } from '../src/js/generators';
-import { Bowman, Swordsman, Magician } from '../src/js/characters';
+import Bowman from '../src/js/characters/Bowman';
+import Swordsman from '../src/js/characters/Swordsman';
+import Magician from '../src/js/characters/Magician';
 
 test('генератор бесконечно выдаёт новых персонажей из allowedTypes', () => {
   const gen = characterGenerator([Bowman, Swordsman, Magician], 2);

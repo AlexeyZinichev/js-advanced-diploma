@@ -17,7 +17,7 @@ import Generic from './characters/Generic';
 import GamePlay from './GamePlay';
 
 const PLAYER_TYPES = ['bowman', 'swordsman', 'magician'];
-const PLAYER_CLASSES = [Bowman, Swordsman, Magician, Generic];
+const PLAYER_CLASSES = [Bowman, Swordsman, Magician];
 const COMPUTER_CLASSES = [Vampire, Undead, Daemon, Zombie];
 const BOARD_SIZE = 8;
 
@@ -56,7 +56,8 @@ export default class GameController {
     try {
   const loaded = this.stateService.load();
   this.gameState = loaded;
-  
+  this.gameState.selectedCell = null;
+  this.gameOver = false;
   this.playerPositioned = (loaded.playerTeam || []).map(p => 
     this.restorePositioned(p)
   );
@@ -72,27 +73,20 @@ export default class GameController {
 
   return; // ← вот это главное! Выходим из init(), не генерируем новый уровень
 } catch (e) {
-  console.log('Не удалось загрузить сохранение:', e);
-  // Только если загрузки нет — стартуем с начала
+  GamePlay.showError('Не удалось загрузить сохранение');
   this.startLevel(1);
 }
   }
 
  startLevel(level) {
-  console.log('=== startLevel вызван ===');
-  console.log('Уровень:', level);
-
   // Обновляем состояние игры
   this.gameState.currentLevel = level;
   this.gameState.currentTurn = 'player';
   this.gameState.selectedCell = null;
 
   // Генерируем команды ОДИН раз
-  console.log('Генерация уровня', level);
   this.playerTeam = generateTeam(PLAYER_CLASSES, level, 4);
-  console.log('playerTeam:', this.playerTeam.characters.map(c => c.type));
   this.computerTeam = generateTeam(COMPUTER_CLASSES, level, 4);
-  console.log('computerTeam:', this.computerTeam.characters.map(c => c.type));
 
   // Позиционируем персонажей
   this.playerPositioned = this.bindToColumns(this.playerTeam, [0, 1]);
@@ -185,75 +179,71 @@ onCellEnter(index) {
   onCellLeave(index) {
     this.gamePlay.hideCellTooltip(index);
     this.gamePlay.clearHighlight();
-    this.gamePlay.deselectCell(index);
   }
 
-  async onCellClick(index) {
-    if (this.gameOver) return;
+async onCellClick(index) {
+  if (this.gameOver) return;
 
-    const pc = this.findAt(index);
-    const isPlayer = pc && this.isPlayerType(pc.character.type);
-    const selected = this.gameState.selectedCell;
+  const pc = this.findAt(index);
+  const isPlayer = Boolean(pc && pc.character && this.isPlayerType(pc.character.type));
+  const selected = this.gameState.selectedCell;
 
-    if (isPlayer) {
-      if (selected !== null) this.gamePlay.deselectCell(selected);
-      this.gameState.selectedCell = index;
-      this.gamePlay.selectCell(index);
-      return;
-    }
-
-    if (selected !== null && !pc) {
-      const selChar = this.findAt(selected).character;
-      const moveCells = cellsInRange(selected, getMoveRange(selChar.type), BOARD_SIZE);
-      if (!moveCells.includes(index)) {
-        GamePlay.showError('Недопустимое перемещение');
-        return;
-      }
-      const moved = this.findAt(selected);
-      moved.position = index;
-      this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
-      this.clearSelection();
-      await this.endTurn();
-      return;
-    }
-
-    if (selected !== null && pc && !isPlayer) {
-  const selChar = this.findAt(selected).character;
-  const attackCells = cellsInRange(selected, getAttackRange(selChar.type), BOARD_SIZE);
-  if (!attackCells.includes(index)) {
-    GamePlay.showError('Недопустимая атака');
+  if (isPlayer) {
+    if (selected != null) this.gamePlay.deselectCell(selected);
+    this.gameState.selectedCell = index;
+    this.gamePlay.selectCell(index);
     return;
   }
 
-  if (!pc || !pc.character) {
-  console.warn('Попытка атаковать несуществующего врага');
-  this.clearSelection(); return;
- }
+  if (selected == null) return;
 
-  const damage = Math.max(selChar.attack - pc.character.defence, selChar.attack * 0.1);
-  pc.character.health -= damage;
+  const moved = this.findAt(selected);
+  if (!moved || !moved.character) {
+    this.clearSelection();
+    return;
+  }
+  const selChar = moved.character;
 
-  await this.gamePlay.showDamage(index, Math.round(damage));
+  if (!pc) {
+    const moveCells = cellsInRange(selected, getMoveRange(selChar.type), BOARD_SIZE);
+    if (!moveCells.includes(index)) {
+      GamePlay.showError('Недопустимое перемещение');
+      return;
+    }
+    moved.position = index;
+    this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
+    this.clearSelection();
+    await this.endTurn();
+    return;
+  }
 
-  this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
+  if (!isPlayer) {
+    const attackCells = cellsInRange(selected, getAttackRange(selChar.type), BOARD_SIZE);
+    if (!attackCells.includes(index)) {
+      GamePlay.showError('Недопустимая атака');
+      return;
+    }
+    if (!pc.character) {
+      this.clearSelection();
+      return;
+    }
 
-  if (pc.character.health <= 0) {
-  console.log('Здоровье врага:', pc.character.health, 'Урон:', damage);
-  console.log('Счёт ДО начисления:', this.gameState.score);
-  
-  this.computerPositioned = this.computerPositioned.filter(p => p !== pc);
-  this.computerTeam.characters = this.computerTeam.characters.filter(c => c !== pc.character);
-  
-  this.gameState.score += 10;
-  console.log('Счёт ПОСЛЕ начисления:', this.gameState.score); // ← добавь это
-  
-  this.gamePlay.updateHeader(this.gameState);
-}
+    const damage = Math.max(selChar.attack - pc.character.defence, selChar.attack * 0.1);
+    pc.character.health -= damage;
 
-  this.clearSelection();
-  await this.endTurn();
-}
-  
+    await this.gamePlay.showDamage(index, Math.round(damage));
+    this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
+
+    if (pc.character.health <= 0) {
+      this.computerPositioned = this.computerPositioned.filter((p) => p !== pc);
+      this.computerTeam.characters = this.computerTeam.characters.filter((c) => c !== pc.character);
+      this.gameState.score += 10;
+      this.gamePlay.updateHeader(this.gameState);
+    }
+
+    this.clearSelection();
+    await this.endTurn();
+  }
 }
 
   findAt(index) {
@@ -266,7 +256,7 @@ onCellEnter(index) {
   }
 
   clearSelection() {
-    if (this.gameState.selectedCell !== null) {
+    if (this.gameState.selectedCell != null) {
       this.gamePlay.deselectCell(this.gameState.selectedCell);
     }
     this.gameState.selectedCell = null;
@@ -290,8 +280,8 @@ onCellEnter(index) {
       return;
     }
     this.gameState.currentTurn = 'player';
-
-       this.stateService.save(this.gameState);
+    this.syncStateFromBoard();
+    this.stateService.save(this.gameState);
 }
 
   async computerMove() {
@@ -350,21 +340,20 @@ onCellEnter(index) {
   }
 
  onSaveGameClick() {
-  console.log('Кнопка Save нажата');
+
   try {
     this.syncStateFromBoard();
     this.stateService.save(this.gameState);
-    console.log('Сохранение прошло успешно');
+    
   } catch (e) {
     console.error('Ошибка сохранения:', e);
   }
 }
 
 onLoadGameClick() {
-  console.log('Кнопка Load нажата');
+
   try {
     const loaded = this.stateService.load();
-    console.log('Данные загружены:', loaded);
 
     if (!loaded || !loaded.playerTeam) {
       console.warn('Нет сохранённых данных');
@@ -395,8 +384,6 @@ onLoadGameClick() {
       ...this.playerPositioned,
       ...this.computerPositioned
     ]);
-
-    console.log('Игра загружена и отрисована');
 
   } catch (e) {
     console.error('Ошибка загрузки:', e);

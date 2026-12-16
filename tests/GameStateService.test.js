@@ -1,3 +1,6 @@
+import GameStateService from '../src/js/GameStateService';
+import GameState from '../src/js/GameState';
+
 describe('GameStateService.load', () => {
   let service, gamePlayMock;
 

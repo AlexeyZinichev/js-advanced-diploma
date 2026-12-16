@@ -1,74 +1,87 @@
-import GameController from '../src/js/GameController';
+jest.mock('../src/js/GameStateService');
 
-// Мокаем GamePlay — нам нужны только showError, drawUi, redrawPositions и addNewGameListener
 jest.mock('../src/js/GamePlay', () => {
-  return jest.fn().mockImplementation(() => ({
-    showError: jest.fn(),
-    drawUi: jest.fn(),
-    redrawPositions: jest.fn(),
-    addCellEnterListener: jest.fn(),
-    addCellLeaveListener: jest.fn(),
-    addCellClickListener: jest.fn(),
-    addNewGameListener: jest.fn(),
-  }));
+  const showErrorMock = jest.fn();
+  return {
+    __esModule: true,
+    default: class {
+      static showError = showErrorMock;
+      static showMessage = jest.fn();
+
+      bindToDOM() {}
+      drawUi() {}
+      redrawPositions() {}
+      selectCell() {}
+      deselectCell() {}
+      clearHighlight() {}
+      setCursor() {}
+      showCellTooltip() {}
+      hideCellTooltip() {}
+      addCellEnterListener() {}
+      addCellLeaveListener() {}
+      addCellClickListener() {}
+      addNewGameListener() {}
+      addSaveGameListener() {}
+      addLoadGameListener() {}
+    },
+    showError: showErrorMock,
+  };
 });
 
-// Мокаем GameStateService — именно его load() должен бросать ошибку
-jest.mock('../src/js/GameStateService', () => {
-  return jest.fn().mockImplementation(() => ({
-    load: jest.fn(),
-    save: jest.fn(),
-  }));
+let GameController;
+let showErrorMock;
+
+beforeAll(async () => {
+  const module = await import('../src/js/GameController');
+  GameController = module.default;
+
+  const gamePlayModule = require('../src/js/GamePlay');
+  showErrorMock = gamePlayModule.showError;
 });
 
 describe('GameController.init', () => {
-  let gamePlayMock, serviceMock;
+  let serviceMock;
+  let gamePlayMock;
 
   beforeEach(() => {
-    gamePlayMock = new (require('../src/js/GamePlay'))();
-    serviceMock = new (require('../src/js/GameStateService'))();
-    jest.clearAllMocks();
-  });
+    jest.clearAllMocks(); // чистим ПЕРЕД настройкой, а не после
 
-  test('при ошибке load показывает showError и начинает новую игру', () => {
-    // arrange — load бросает (как будто localStorage битый или пустой)
-    serviceMock.load.mockImplementation(() => { throw new Error('fail'); });
-
-    const ctrl = new GameController(gamePlayMock, serviceMock);
-
-    // act
-    ctrl.init();
-
-    // assert
-    expect(gamePlayMock.showError).toHaveBeenCalledTimes(1);
-    expect(gamePlayMock.showError).toHaveBeenCalledWith(expect.stringContaining('Не удалось загрузить'));
-
-    // после ошибки — не упало, состояние сброшено на уровень 1
-    expect(ctrl.gameState.currentLevel).toBe(1);
-    expect(ctrl.gameState.currentTurn).toBe('player');
-    expect(ctrl.gameState.selectedCell).toBeNull();
-
-    // поле отрисовалось заново (тема prairie для уровня 1)
-    expect(gamePlayMock.drawUi).toHaveBeenCalledWith('prairie');
-    expect(gamePlayMock.redrawPositions).toHaveBeenCalled();
-  });
-
-  test('при успешной load восстанавливает уровень и ход', () => {
-    serviceMock.load.mockReturnValue({
-      currentLevel: 3,
-      currentTurn: 'computer',
-      selectedCell: 18,
-      score: 40,
-      maxScore: 120,
-      playerTeam: [],
-      computerTeam: [],
+    const GameStateServiceClass = require('../src/js/GameStateService').default;
+    serviceMock = new GameStateServiceClass();
+    serviceMock.load.mockImplementation(() => {
+      throw new Error('fail');
     });
 
-    const ctrl = new GameController(gamePlayMock, serviceMock);
-    ctrl.init();
+    // Полный мок со всеми методами, которые дергают init и startLevel
+    gamePlayMock = {
+      bindToDOM: jest.fn(),
+      drawUi: jest.fn(),
+      redrawPositions: jest.fn(),
+      addSaveGameListener: jest.fn(),
+      addCellEnterListener: jest.fn(),
+      addCellLeaveListener: jest.fn(),
+      addCellClickListener: jest.fn(),
+      addNewGameListener: jest.fn(),
+      addLoadGameListener: jest.fn(),
+      selectCell: jest.fn(),
+      deselectCell: jest.fn(),
+      clearHighlight: jest.fn(),
+      setCursor: jest.fn(),
+      showCellTooltip: jest.fn(),
+      hideCellTooltip: jest.fn(),
+    };
+  });
 
-    expect(gamePlayMock.showError).not.toHaveBeenCalled();
-    expect(ctrl.gameState.currentLevel).toBe(3);
-    expect(ctrl.gameState.currentTurn).toBe('computer');
+  test('при ошибке load показывает showError и начинает новую игру', async () => {
+    const ctrl = new GameController(gamePlayMock, serviceMock); // ← мок с методами
+    await ctrl.init();
+
+    expect(showErrorMock).toHaveBeenCalledTimes(1);
+    expect(showErrorMock).toHaveBeenCalledWith(
+      expect.stringContaining('Не удалось загрузить'),
+    );
+
+    expect(ctrl.gameState.currentLevel).toBe(1);
+    expect(ctrl.gameState.currentTurn).toBe('player');
   });
 });

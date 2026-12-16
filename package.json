@@ -7,19 +7,25 @@
     "test": "tests"
   },
   "scripts": {
-    "build": "webpack",
-    "start": "webpack serve --open"
+    "build": "webpack --mode production",
+    "start": "webpack serve --open --mode development",
+    "lint": "eslint src/**/*.js",
+    "test": "jest"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@babel/core": "^8.1.5",
+    "@babel/core": "^8.1.7",
     "@babel/preset-env": "^8.1.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "babel-jest": "^30.5.2",
     "babel-loader": "^10.1.1",
     "css-loader": "^7.1.5",
     "eslint": "^10.16.0",
     "html-webpack-plugin": "^5.6.8",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "style-loader": "^4.0.0",
     "webpack": "^5.113.0",
     "webpack-cli": "^7.3.3",

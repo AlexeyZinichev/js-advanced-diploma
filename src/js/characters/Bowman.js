@@ -6,6 +6,5 @@ export default class Bowman extends Character {
     this.type = 'bowman';
     this.attack = 25;
     this.defence = 25;
-    this._growToLevel(level);
   }
 }
