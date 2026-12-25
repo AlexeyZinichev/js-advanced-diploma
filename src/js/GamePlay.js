@@ -39,6 +39,7 @@ export default class GamePlay {
    * @param theme
    */
   drawUi(theme) {
+
     this.checkBinding();
 
     this.container.innerHTML = `
@@ -125,26 +126,48 @@ updateHeader(gameState) {
     }
   }
 
-  /**
- * Подсвечивает клетки заданным цветом
- * @param {number[]} indexes - массив индексов клеток
- * @param {string} color - 'move-range' | 'attack-range'
+/**
+ * Подсвечивает зоны хода и атаки разными цветами
+ * @param {number[]} moveIndexes - индексы клеток хода
+ * @param {number[]} attackIndexes - индексы клеток атаки
  */
-highlightCells(indexes, color) {
-  // Сначала сбросим старую подсветку
-  this.cells.forEach(cell => cell.classList.remove('move-range', 'attack-range'));
-  
-  indexes.forEach(i => {
-    if (this.cells[i]) {
-      this.cells[i].classList.add(color);
+highlightZones(moveIndexes = [], attackIndexes = []) {
+  const board = this.boardEl;
+  if (!board) return;
+
+  // Сначала очищаем все классы подсветки
+  const allBoardCells = board.querySelectorAll('.cell');
+  allBoardCells.forEach(cell => {
+    cell.classList.remove('move-range', 'attack-range');
+  });
+
+  // Добавляем зелёную подсветку хода
+  moveIndexes.forEach(i => {
+    const targetCell = board.children[i];
+    if (targetCell) {
+      targetCell.classList.add('move-range');
+    }
+  });
+
+  // Добавляем красную подсветку атаки
+  attackIndexes.forEach(i => {
+    const targetCell = board.children[i];
+    if (targetCell) {
+      targetCell.classList.add('attack-range');
     }
   });
 }
 
+  /**
+ * Очищает подсветку зон хода и атаки со всех клеток доски
+ */
 clearHighlight() {
-  this.cells.forEach(cell => 
-    cell.classList.remove('move-range', 'attack-range')
-  );
+  if (!this.boardEl) return;
+  
+  const allCells = this.boardEl.querySelectorAll('.cell');
+  allCells.forEach(cell => {
+    cell.classList.remove('move-range', 'attack-range');
+  });
 }
 
   /**
@@ -233,13 +256,31 @@ clearHighlight() {
     this.loadGameListeners.forEach((o) => o.call(null));
   }
 
-  static showError(message) {
-    alert(message);
-  }
+static showError(message) {
+  this.showMessage(message, 'error');
+}
 
-  static showMessage(message) {
-    alert(message);
-  }
+
+  static showMessage(message, type = 'info') {
+  const container = document.querySelector('#game-container');
+  if (!container) return;
+
+  // Создаём элемент сообщения
+  const messageEl = document.createElement('div');
+  messageEl.textContent = message;
+  messageEl.className = `game-message ${type}`;
+
+  // Добавляем в контейнер
+  container.appendChild(messageEl);
+
+  // Автоматически удаляем через 3 секунды
+  setTimeout(() => {
+    if (messageEl.parentNode) {
+      messageEl.parentNode.removeChild(messageEl);
+    }
+  }, 3000);
+}
+
 
   selectCell(index, color = 'yellow') {
     this.deselectCell(index);
@@ -252,28 +293,66 @@ clearHighlight() {
       .filter((o) => o.startsWith('selected')));
   }
 
-  showCellTooltip(message, index) {
-    this.cells[index].title = message;
+ showCellTooltip(message, index) {
+  // Проверка: существует ли массив cells и корректен ли индекс
+  if (!this.cells || index < 0 || index >= this.cells.length) {
+    console.warn(`Invalid cell index: ${index}. Total cells: ${this.cells?.length}`);
+    return;
   }
 
-  hideCellTooltip(index) {
-    this.cells[index].title = '';
+  const cell = this.cells[index];
+
+  // Проверка: существует ли элемент клетки
+  if (!cell) {
+    console.warn(`Cell element not found for index: ${index}`);
+    return;
   }
 
-  showDamage(index, damage) {
-    return new Promise((resolve) => {
-      const cell = this.cells[index];
-      const damageEl = document.createElement('span');
-      damageEl.textContent = damage;
-      damageEl.classList.add('damage');
-      cell.appendChild(damageEl);
+  // Устанавливаем атрибут title для нативной подсказки браузера
+  cell.title = message;
+}
 
-      damageEl.addEventListener('animationend', () => {
-        cell.removeChild(damageEl);
-        resolve();
-      });
-    });
+async showDamage(index, damage) {
+  // Проверка: существует ли массив cells и корректен ли индекс
+  if (!this.cells || index < 0 || index >= this.cells.length) {
+    console.warn(`Invalid cell index for damage: ${index}. Total cells: ${this.cells?.length}`);
+    return;
   }
+
+  const cell = this.cells[index];
+  if (!cell) {
+    console.warn(`Cell element not found for damage at index: ${index}`);
+    return;
+  }
+
+  // Создаём элемент урона
+  const damageEl = document.createElement('div');
+  damageEl.className = 'damage';
+  damageEl.textContent = `-${damage}`;
+
+
+  // Позиционируем по центру клетки
+  damageEl.style.position = 'absolute';
+  damageEl.style.left = '50%';
+  damageEl.style.top = '50%';
+  damageEl.style.transform = 'translate(-50%, -50%)';
+  damageEl.style.zIndex = '999';
+  damageEl.style.color = '#f00';
+  damageEl.style.fontWeight = 'bold';
+  damageEl.style.pointerEvents = 'none'; // чтобы не мешать кликам
+
+  cell.appendChild(damageEl);
+
+  // Удаляем элемент после завершения анимации
+  return new Promise((resolve) => {
+    damageEl.addEventListener('animationend', () => {
+      if (damageEl.parentNode) {
+        damageEl.parentNode.removeChild(damageEl);
+      }
+      resolve();
+    }, { once: true });
+  });
+}
 
   setCursor(cursor) {
     this.boardEl.style.cursor = cursor;
@@ -284,4 +363,13 @@ clearHighlight() {
       throw new Error('GamePlay not bind to DOM');
     }
   }
+
+  hideCellTooltip() {
+  if (this.cells) {
+    this.cells.forEach(cell => {
+      if (cell) cell.title = ''; // очищаем атрибут title у всех клеток
+    });
+  }
+}
+
 }

@@ -36,13 +36,24 @@ export function calcDistance(a, b, boardSize = 8) {
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 }
 
-export function cellsInRange(from, range, boardSize = 8) {
+export function cellsInRange(center, range, boardSize) {
   const result = [];
-  for (let i = 0; i < boardSize * boardSize; i++) {
-    if (calcDistance(from, i, boardSize) <= range && i !== from) result.push(i);
+  const centerRow = Math.floor(center / boardSize);
+  const centerCol = center % boardSize;
+
+  for (let row = centerRow - range; row <= centerRow + range; row++) {
+    for (let col = centerCol - range; col <= centerCol + range; col++) {
+      if (row >= 0 && row < boardSize && col >= 0 && col < boardSize) {
+        const index = row * boardSize + col;
+        // Добавляем клетку в результат, если она в пределах поля
+        result.push(index);
+      }
+    }
   }
+
   return result;
 }
+
 
 export function calcHealthLevel(health) {
   if (health > 50) return 'high';

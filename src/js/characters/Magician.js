@@ -4,7 +4,7 @@ export default class Magician extends Character {
   constructor(level) {
     super(level);
     this.type = 'magician';
-    this.attack = 10;
+    this.attack = 35;
     this.defence = 40;
   }
 }

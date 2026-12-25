@@ -208,25 +208,21 @@ body {
 }
 
 .damage {
-  position: absolute;
-  width: var(--cell-size);
-  text-align: center;
-  z-index: 999;
-  color: #f00;
-  font-weight: bold;
-  animation: 500ms fade ease-out;
+  animation: damage-pop 500ms ease-out forwards;
 }
 
-@keyframes fade {
-  from {
+@keyframes damage-pop {
+  0% {
     opacity: 0;
-    top: calc(var(--cell-size) * 0.5);
-    font-size: 1rem;
+    transform: translate(-50%, -50%) scale(0.8);
   }
-  to {
+  70% {
     opacity: 1;
-    top: -20px;
-    font-size: 1.5rem;
+    transform: translate(-50%, -50%) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) scale(0.9);
   }
 }
 
@@ -245,12 +241,62 @@ body {
   color: #007bff;
 }
 
-.cell.move-range {
-  background-color: rgba(0, 255, 0, 0.3) !important;
-  border: 1px solid green;
+/* === ПОДСВЕТКА ЗОН ХОДА И АТАКИ === */
+.cell.move-range,
+.cell.attack-range {
+  position: relative;
+  z-index: 1; /* Важно: выше фона плитки */
 }
 
-.cell.attack-range {
-  background-color: rgba(255, 0, 0, 0.3) !important;
-  border: 1px solid red;
+/* Один раз определяем общие свойства */
+.cell.move-range::before,
+.cell.attack-range::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px rgba(0, 255, 0, 0.4) !important; /* Зелёный по умолчанию */
+}
+
+/* Сразу после — переопределяем цвет ТОЛЬКО для атаки */
+.cell.attack-range::before {
+  box-shadow: inset 0 0 0 999px rgba(255, 0, 0, 0.6) !important; /* Красный перекрывает зелёный */
+}
+
+
+.game-message {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 24px;
+  border-radius: 6px;
+  font-family: Arial, sans-serif;
+  font-size: 16px;
+  font-weight: bold;
+  text-align: center;
+  z-index: 1000;
+  opacity: 0.9;
+  transition: opacity 0.3s ease;
+}
+
+.game-message.info {
+  background-color: #4CAF50; /* зелёный */
+  color: white;
+  border: 2px solid #45a049;
+}
+
+.game-message.error {
+  background-color: #F44336; /* красный */
+  color: white;
+  border: 2px solid #da190b;
+}
+
+/* Эффект исчезновения */
+.game-message:hover {
+  opacity: 1;
 }

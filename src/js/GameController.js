@@ -85,8 +85,8 @@ export default class GameController {
   this.gameState.selectedCell = null;
 
   // Генерируем команды ОДИН раз
-  this.playerTeam = generateTeam(PLAYER_CLASSES, level, 4);
-  this.computerTeam = generateTeam(COMPUTER_CLASSES, level, 4);
+  this.playerTeam = generateTeam(PLAYER_CLASSES, level, 3);
+  this.computerTeam = generateTeam(COMPUTER_CLASSES, level, 3);
 
   // Позиционируем персонажей
   this.playerPositioned = this.bindToColumns(this.playerTeam, [0, 1]);
@@ -125,75 +125,64 @@ export default class GameController {
 }
 
 onCellEnter(index) {
-  if (this.gameOver) return;
+  this.gamePlay.hideCellTooltip();
 
-  const pc = this.findAt(index);
-  if (pc) this.gamePlay.showCellTooltip(characterInfo(pc.character), index);
-
-  const selected = this.gameState.selectedCell;
-  
-  // Чистим подсветку сразу
-  this.gamePlay.clearHighlight();
-
-  if (selected === null) {
-    this.gamePlay.setCursor('auto');
-    return;
+  const character = this.findAt(index);
+  if (character) {
+    const info = `🎖${character.character.level} ⚔${character.character.attack} 🛡${character.character.defence} ❤${character.character.health}`;
+    this.gamePlay.showCellTooltip(info, index);
   }
 
-  const selectedCharObj = this.findAt(selected);
-  if (!selectedCharObj) return;
-  const selectedChar = selectedCharObj.character;
+  let cursorType = 'default';
+  if (this.gameState.selectedCell !== null) {
+    const selectedChar = this.findAt(this.gameState.selectedCell);
+    if (selectedChar) {
+      const moveRange = cellsInRange(selectedChar.position, getMoveRange(selectedChar.character.type), BOARD_SIZE);
+      const attackRange = cellsInRange(selectedChar.position, getAttackRange(selectedChar.character.type), BOARD_SIZE);
 
-  const moveRange = getMoveRange(selectedChar.type);
-  const attackRange = getAttackRange(selectedChar.type);
-  
-  const moveCells = cellsInRange(selected, moveRange, BOARD_SIZE);
-  const attackCells = cellsInRange(selected, attackRange, BOARD_SIZE);
-
-  // Безопасная проверка типа
-  let isPlayerHere = false;
-  if (pc && pc.character) {
-    isPlayerHere = PLAYER_TYPES.includes(pc.character.type);
+      if (character && this.isPlayerCharacter(character)) {
+        cursorType = 'pointer';
+      } else if (character && attackRange.includes(index) && this.isEnemy(character)) {
+        cursorType = 'crosshair';
+      } else if (!character && moveRange.includes(index)) {
+        cursorType = 'pointer';
+      } else {
+        cursorType = 'notallowed';
+      }
+    }
   }
-
-  // Подсвечиваем ТОЛЬКО если курсор на пустой клетке или своём персонаже
-  if (!pc || isPlayerHere) {
-    this.gamePlay.highlightCells(moveCells, 'move-range');
-  }
-  if (pc && !isPlayerHere) {
-    this.gamePlay.highlightCells(attackCells, 'attack-range');
-  }
-
-  // Логика курсора
-  if (isPlayerHere) {
-    this.gamePlay.setCursor('pointer');
-  } else if (!pc && moveCells.includes(index)) {
-    this.gamePlay.setCursor('pointer');
-  } else if (pc && !isPlayerHere && attackCells.includes(index)) {
-    this.gamePlay.setCursor('crosshair');
-  } else {
-    this.gamePlay.setCursor('notallowed');
-  }
+  this.gamePlay.setCursor(cursorType);
 }
 
   onCellLeave(index) {
-    this.gamePlay.hideCellTooltip(index);
-    this.gamePlay.clearHighlight();
+    this.gamePlay.hideCellTooltip();
   }
 
 async onCellClick(index) {
   if (this.gameOver) return;
+
 
   const pc = this.findAt(index);
   const isPlayer = Boolean(pc && pc.character && this.isPlayerType(pc.character.type));
   const selected = this.gameState.selectedCell;
 
   if (isPlayer) {
-    if (selected != null) this.gamePlay.deselectCell(selected);
-    this.gameState.selectedCell = index;
-    this.gamePlay.selectCell(index);
-    return;
-  }
+  if (selected != null) this.gamePlay.deselectCell(selected);
+  this.gameState.selectedCell = index;
+  this.gamePlay.selectCell(index);
+
+  // Подсвечиваем зоны сразу после выбора
+  const moveRange = cellsInRange(index, getMoveRange(pc.character.type), BOARD_SIZE)
+    .filter((i) => !this.findAt(i));
+  const attackRange = cellsInRange(index, getAttackRange(pc.character.type), BOARD_SIZE)
+    .filter((i) => {
+      const c = this.findAt(i);
+      return c && this.isEnemy(c);
+    });
+  
+    this.gamePlay.highlightZones(moveRange, attackRange);
+  return;
+}
 
   if (selected == null) return;
 
@@ -217,26 +206,27 @@ async onCellClick(index) {
     return;
   }
 
-  if (!isPlayer) {
+  // Объявляем и инициализируем target
+  const target = pc; // target — это персонаж на выбранной клетке
+
+  if (!this.isPlayerCharacter(target)) {
     const attackCells = cellsInRange(selected, getAttackRange(selChar.type), BOARD_SIZE);
     if (!attackCells.includes(index)) {
       GamePlay.showError('Недопустимая атака');
       return;
     }
-    if (!pc.character) {
-      this.clearSelection();
-      return;
-    }
 
-    const damage = Math.max(selChar.attack - pc.character.defence, selChar.attack * 0.1);
-    pc.character.health -= damage;
+    // Расчёт урона
+    const damage = Math.max(selChar.attack - target.character.defence, selChar.attack * 0.1);
+    target.character.health -= damage;
 
-    await this.gamePlay.showDamage(index, Math.round(damage));
+    // Показываем анимацию урона
+    await this.gamePlay.showDamage(target.position, Math.round(damage));
     this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
 
-    if (pc.character.health <= 0) {
-      this.computerPositioned = this.computerPositioned.filter((p) => p !== pc);
-      this.computerTeam.characters = this.computerTeam.characters.filter((c) => c !== pc.character);
+    if (target.character.health <= 0) {
+      this.computerPositioned = this.computerPositioned.filter((p) => p !== target);
+      this.computerTeam.characters = this.computerTeam.characters.filter((c) => c !== target.character);
       this.gameState.score += 10;
       this.gamePlay.updateHeader(this.gameState);
     }
@@ -246,6 +236,7 @@ async onCellClick(index) {
   }
 }
 
+
   findAt(index) {
     return this.playerPositioned.find((p) => p.position === index)
       || this.computerPositioned.find((p) => p.position === index);
@@ -254,6 +245,12 @@ async onCellClick(index) {
   isPlayerType(type) {
     return PLAYER_TYPES.includes(type);
   }
+
+  isPlayerCharacter(character) {
+  if (!character || !character.character) return false;
+  return PLAYER_TYPES.includes(character.character.type);
+}
+
 
   clearSelection() {
     if (this.gameState.selectedCell != null) {
@@ -284,33 +281,37 @@ async onCellClick(index) {
     this.stateService.save(this.gameState);
 }
 
-  async computerMove() {
-    if (this.computerPositioned.length === 0) return;
+ async computerMove() {
+  if (this.computerPositioned.length === 0) return;
 
-    const attacker = this.computerPositioned[0];
-    const range = getAttackRange(attacker.character.type);
-    const target = this.playerPositioned.find((p) => cellsInRange(attacker.position, range, BOARD_SIZE).includes(p.position));
+  // Пауза для плавности игры (0.5 с)
+  await new Promise(resolve => setTimeout(resolve, 500));
+
+  for (const attacker of this.computerPositioned) {
+    const target = this.chooseComputerTarget(attacker);
 
     if (target) {
-      const damage = Math.max(attacker.character.attack - target.character.defence, attacker.character.attack * 0.1);
+      // Атака с расчётом урона
+      const damage = Math.max(
+        attacker.character.attack - target.character.defence,
+        attacker.character.attack * 0.1
+      );
       target.character.health -= damage;
       await this.gamePlay.showDamage(target.position, Math.round(damage));
       this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
 
+      // Удаление мёртвого персонажа
       if (target.character.health <= 0) {
-        this.playerPositioned = this.playerPositioned.filter((p) => p !== target);
-        this.playerTeam.characters = this.playerTeam.characters.filter((c) => c !== target.character);
+        this.playerPositioned = this.playerPositioned.filter(p => p !== target);
+        this.playerTeam.characters = this.playerTeam.characters.filter(c => c !== target.character);
       }
     } else {
-      const closest = this.playerPositioned.reduce((a, b) => (calcDistance(attacker.position, a.position, BOARD_SIZE) < calcDistance(attacker.position, b.position, BOARD_SIZE) ? a : b));
-      const moveCells = cellsInRange(attacker.position, getMoveRange(attacker.character.type), BOARD_SIZE)
-        .filter((i) => !this.isOccupied(i));
-      if (moveCells.length > 0) {
-        attacker.position = moveCells[0];
-        this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
-      }
+      // Перемещение к ближайшему игроку
+      await this.moveComputerTowardsPlayer(attacker);
     }
   }
+}
+
 
   isOccupied(index) {
     return this.playerPositioned.some((p) => p.position === index)
@@ -414,5 +415,76 @@ syncStateFromBoard() {
     position: p.position
   }));
 }
+
+chooseComputerTarget(attacker) {
+  const range = getAttackRange(attacker.character.type);
+  const validTargets = this.playerPositioned.filter(target =>
+    cellsInRange(attacker.position, range, BOARD_SIZE).includes(target.position)
+  );
+
+  if (validTargets.length === 0) return null;
+
+  // Стратегия: 20 % шанс атаковать случайного, 15 % — самого сильного, иначе — самого слабого
+  const random = Math.random();
+  if (random < 0.2) {
+    // Случайный выбор
+    const randomIndex = Math.floor(Math.random() * validTargets.length);
+    return validTargets[randomIndex];
+  } else if (random < 0.35) {
+    // Атаковать самого сильного (по атаке)
+    return validTargets.reduce((strongest, current) =>
+      current.character.attack > strongest.character.attack ? current : strongest
+    );
+  } else {
+    // Атаковать самого слабого (по здоровью)
+    return validTargets.reduce((weakest, current) =>
+      current.character.health < weakest.character.health ? current : weakest
+    );
+  }
 }
 
+async moveComputerTowardsPlayer(attacker) {
+ // Находим ближайшего игрока
+const closestPlayer = this.playerPositioned.reduce((closest, player) => {
+  const currentDistance = calcDistance(attacker.position, closest.position, BOARD_SIZE);
+  const newDistance = calcDistance(attacker.position, player.position, BOARD_SIZE);
+  return newDistance < currentDistance ? player : closest;
+});
+
+// Получаем доступные клетки для перемещения
+const moveRange = getMoveRange(attacker.character.type);
+const availableMoves = cellsInRange(attacker.position, moveRange, BOARD_SIZE)
+  .filter(index => !this.isOccupied(index));
+
+// Если доступных ходов нет — выходим из метода
+if (availableMoves.length === 0) {
+  return; // ← Добавь эту проверку!
+}
+
+// Выбираем лучшую клетку (ближайшую к игроку)
+let bestMove;
+if (availableMoves.length > 0) {
+  bestMove = availableMoves.reduce((best, index) => {
+    const currentDistance = calcDistance(best, closestPlayer.position, BOARD_SIZE);
+    const newDistance = calcDistance(index, closestPlayer.position, BOARD_SIZE);
+    return newDistance < currentDistance ? index : best;
+  });
+  
+  attacker.position = bestMove;
+  this.gamePlay.redrawPositions([...this.playerPositioned, ...this.computerPositioned]);
+}
+}
+
+isEnemy(character) {
+  if (!character || !character.character) return false;
+  return !this.isPlayerType(character.character.type);
+}
+
+clearSelection() {
+  if (this.gameState.selectedCell != null) {
+    this.gamePlay.deselectCell(this.gameState.selectedCell);
+  }
+  this.gameState.selectedCell = null;
+  this.gamePlay.clearHighlight(); // очищаем подсветку при снятии выделения
+}
+}
